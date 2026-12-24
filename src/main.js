@@ -173,7 +173,14 @@ try {
 
       let csvUrl = '';
 
-      if (
+      // Since Dec 2026 output links are direct CSV links on downloads.theboomerang.co; Google links still work.
+      if (/^https:\/\/downloads\.theboomerang\.co\//.test(trimmedOutputLink)) {
+        csvUrl = trimmedOutputLink;
+
+        console.log(
+          `  Batch ${batch_number} -- Detected Boomerang downloads URL.`
+        );
+      } else if (
         trimmedOutputLink.includes(
           'https://docs.google.com/spreadsheets/d/'
         ) &&
@@ -226,7 +233,8 @@ try {
         );
       }
 
-      const csvText = await csvRes.text();
+      let csvText = await csvRes.text();
+      if (csvText.charCodeAt(0) === 0xFEFF) csvText = csvText.slice(1); // byte-order mark at the start of the file
 
       console.log(
         `  Batch ${batch_number} -- CSV size: ${csvText.length} characters`
@@ -245,7 +253,7 @@ try {
         csvText.includes('<!DOCTYPE')
       ) {
         throw new Error(
-          'Google returned HTML instead of CSV. Check Google Sheet access permissions.'
+          'The output link returned HTML instead of CSV. Check the file access permissions.'
         );
       }
 
@@ -299,7 +307,10 @@ try {
         return rows;
       };
 
-      const rows = parseCSV(csvText);
+      let rows = parseCSV(csvText);
+
+      // Output files can start with a one-cell help line above the real header row: skip it.
+      while (rows.length > 1 && rows[0].filter(f => f !== '').length <= 1) rows = rows.slice(1);
 
       if (!rows || rows.length === 0) {
         console.log(
