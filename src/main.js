@@ -216,12 +216,38 @@ try {
         `  Batch ${batch_number} -- Fetching CSV...`
       );
 
-      const csvRes = await fetch(csvUrl, {
-        signal: AbortSignal.timeout(60000),
-        headers: {
-          Accept: 'text/csv,text/plain,*/*'
+      // The file can be "not found" for a short time after the order finishes: try again before giving up.
+      const MAX_FILE_TRIES = 10; // 10 tries, 30 s apart
+      let csvRes = null;
+
+      for (let fileTry = 1; fileTry <= MAX_FILE_TRIES; fileTry++) {
+        let problem = '';
+
+        try {
+          csvRes = await fetch(csvUrl, {
+            signal: AbortSignal.timeout(60000),
+            headers: {
+              Accept: 'text/csv,text/plain,*/*'
+            }
+          });
+
+          if (csvRes.ok || ![404, 408, 425, 429, 500, 502, 503, 504].includes(csvRes.status)) break;
+
+          problem = `HTTP ${csvRes.status}`;
+        } catch (fetchErr) {
+          if (fileTry === MAX_FILE_TRIES) throw fetchErr;
+
+          problem = fetchErr.message;
         }
-      });
+
+        if (fileTry < MAX_FILE_TRIES) {
+          console.log(
+            `  Batch ${batch_number} -- Output file not ready (${problem}), try ${fileTry}/${MAX_FILE_TRIES}. Waiting 30 s...`
+          );
+
+          await new Promise(resolve => setTimeout(resolve, 30000));
+        }
+      }
 
       console.log(
         `  Batch ${batch_number} -- CSV response status: ${csvRes.status}`
