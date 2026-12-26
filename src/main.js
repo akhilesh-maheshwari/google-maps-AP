@@ -729,7 +729,7 @@ try {
               `  Batch ${batch_number} -- Polling status (request_id: ${request_id})...`
             );
 
-            const maxAttempts = 10;
+            const maxAttempts = 40; /* up to 2 hours, 3 min apart */
             const pollInterval =
               180000;
 
@@ -779,14 +779,7 @@ try {
                 const statusText =
                   await statusRes.text();
 
-                if (
-                  statusText.includes(
-                    '<html>'
-                  ) ||
-                  statusText.includes(
-                    '504'
-                  )
-                ) {
+                if ([502, 503, 504].includes(statusRes.status) || statusText.includes('<html>')) {
                   console.log(
                     `  Batch ${batch_number} -- 504, retrying (${attempt}/${maxAttempts})...`
                   );
